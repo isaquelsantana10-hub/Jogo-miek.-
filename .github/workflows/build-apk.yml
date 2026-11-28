@@ -1,0 +1,87 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Preparar o jogo
+        run: |
+          IDX=$(ls | grep -i 'index.*\.html$' | head -1)
+          [ -n "$IDX" ] || IDX=$(ls | grep -i '\.html$' | head -1)
+          CAPA=$(ls | grep -iE 'capa.*\.(jpg|jpeg|png)$' | head -1)
+          [ -n "$CAPA" ] || CAPA=$(ls | grep -iE '\.(jpg|jpeg|png)$' | head -1)
+          echo "Jogo: $IDX | Capa: $CAPA"
+          [ -n "$IDX" ] || { echo "ERRO: falta o arquivo do jogo (.html) neste repositorio"; exit 1; }
+          [ -n "$CAPA" ] || { echo "ERRO: falta a imagem da capa (.jpg ou .png) neste repositorio"; exit 1; }
+          mkdir -p www
+          cp "$IDX" www/index.html
+          cp "$CAPA" capa-icone
+          echo '{"appId":"com.jogoff.app","appName":"Jogo FF","webDir":"www"}' > capacitor.config.json
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap add android
+          npx cap sync android
+
+      - name: Colocar a capa como icone
+        run: |
+          pip install pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          im = Image.open('capa-icone').convert('RGB')
+          res = 'android/app/src/main/res'
+          legacy = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+          fore = {'mdpi': 108, 'hdpi': 162, 'xhdpi': 216, 'xxhdpi': 324, 'xxxhdpi': 432}
+          for d, s in legacy.items():
+              p = f'{res}/mipmap-{d}'
+              os.makedirs(p, exist_ok=True)
+              for n in ('ic_launcher.png', 'ic_launcher_round.png'):
+                  im.resize((s, s), Image.LANCZOS).save(f'{p}/{n}')
+              im.resize((fore[d], fore[d]), Image.LANCZOS).save(f'{p}/ic_launcher_foreground.png')
+          xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                 '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                 '  <background android:drawable="#050510"/>\n'
+                 '  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+                 '</adaptive-icon>\n')
+          p = f'{res}/mipmap-anydpi-v26'
+          os.makedirs(p, exist_ok=True)
+          for n in ('ic_launcher.xml', 'ic_launcher_round.xml'):
+              open(f'{p}/{n}', 'w').write(xml)
+          PY
+
+      - name: Gerar o APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../Jogo-FF.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jogo-FF
+          path: Jogo-FF.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jogo-ff-${{ github.run_number }}
+          name: Jogo FF
+          files: Jogo-FF.apk
