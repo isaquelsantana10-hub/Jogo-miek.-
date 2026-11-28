@@ -59,13 +59,19 @@ jobs:
               im.resize((fore[d], fore[d]), Image.LANCZOS).save(f'{p}/ic_launcher_foreground.png')
           xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                 '  <background android:drawable="#050510"/>\n'
+                 '  <background android:drawable="@color/ic_launcher_background"/>\n'
                  '  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
                  '</adaptive-icon>\n')
           p = f'{res}/mipmap-anydpi-v26'
           os.makedirs(p, exist_ok=True)
           for n in ('ic_launcher.xml', 'ic_launcher_round.xml'):
               open(f'{p}/{n}', 'w').write(xml)
+          os.makedirs(f'{res}/values', exist_ok=True)
+          open(f'{res}/values/ic_launcher_background.xml', 'w').write(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '  <color name="ic_launcher_background">#050510</color>\n'
+              '</resources>\n')
           PY
 
       - name: Gerar o APK
